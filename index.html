@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Memento Mori: Your Life in Projects</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Special+Elite&display=swap" rel="stylesheet">
+    <style>
+        :root { --red-glow: #ef4444; --white-glow: #f9fafb; }
+        body { font-family: 'Inter', sans-serif; background-color: #111827; color: #d1d5db; overflow-x: hidden; }
+        .special-elite { font-family: 'Special Elite', cursive; }
+        
+        .main-container { display: flex; transition: transform 0.4s ease-in-out; }
+        .calendar-section { flex-grow: 1; transition: width 0.4s ease-in-out; width: 100%; }
+        .log-section { width: 0; overflow: hidden; transition: width 0.4s ease-in-out; }
+        .log-section.open { width: 350px; }
+
+        .calendar-wrapper { display: grid; grid-template-areas: "y-axis-labels grid" ". x-axis-labels"; grid-template-columns: auto 1fr; gap: 8px; align-items: start; }
+        .calendar-grid { display: grid; grid-area: grid; gap: 5px; padding: 10px; }
+        .y-axis-labels, .x-axis-labels { display: flex; font-size: 10px; color: #6b7280; }
+        .y-axis-labels { grid-area: y-axis-labels; flex-direction: column; text-align: right; gap: 5px; padding-right: 10px; }
+        .x-axis-labels { grid-area: x-axis-labels; text-align: center; gap: 5px; padding-top: 5px; }
+
+        .box { border: 1px solid #374151; position: relative; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+        .box:hover { transform: scale(1.2); z-index: 10; }
+        .year-box { width: 35px; height: 35px; border-radius: 6px; }
+        .month-box { width: 14px; height: 14px; border-radius: 3px; }
+        .week-box { width: 11px; height: 11px; border-radius: 2px; }
+
+        @keyframes pulse { 0%, 100% { box-shadow: 0 0 7px var(--red-glow); } 50% { box-shadow: 0 0 14px var(--red-glow); } }
+        .current { animation: pulse 2s infinite ease-in-out; border-color: #fca5a5; }
+        .selected { transform: scale(1.2); border: 2px solid var(--white-glow); box-shadow: 0 0 15px var(--white-glow); }
+        .past { background-color: #4b5563 !important; }
+        .void-box { background-color: #1f2937; border-color: #374151; }
+
+        .view-btn.active { color: var(--red-glow); border-bottom: 2px solid var(--red-glow); }
+
+        /* Project Colors */
+        .project-color-0 { background-color: #34d399; } .project-color-1 { background-color: #60a5fa; }
+        .project-color-2 { background-color: #facc15; } .project-color-3 { background-color: #f87171; }
+        .project-color-4 { background-color: #fb923c; } .project-color-5 { background-color: #a78bfa; }
+        .project-color-6 { background-color: #22d3ee; } .project-color-7 { background-color: #ec4899; }
+        .project-color-8 { background-color: #84cc16; } .project-color-9 { background-color: #f472b6; }
+        .project-color-10 { background-color: #14b8a6; } .project-color-remainder { background-color: #a855f7; }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+    <div class="main-container">
+        <div class="calendar-section">
+            <header class="text-center mb-6">
+                <h1 class="text-3xl md:text-5xl font-bold text-white special-elite">Your Remaining Time</h1>
+            </header>
+            
+            <div class="text-center mb-8 p-4 bg-gray-800/50 rounded-lg max-w-3xl mx-auto">
+                 <div class="grid grid-cols-3 gap-4 text-white">
+                     <div><span id="years-left" class="text-3xl lg:text-4xl font-bold">--</span><span class="block text-sm opacity-70">Years Left</span></div>
+                     <div><span id="months-left" class="text-3xl lg:text-4xl font-bold">--</span><span class="block text-sm opacity-70">Months Left</span></div>
+                     <div><span id="weeks-left" class="text-3xl lg:text-4xl font-bold">--</span><span class="block text-sm opacity-70">Weeks Left</span></div>
+                 </div>
+            </div>
+
+            <div class="bg-gray-800/50 p-4 rounded-2xl shadow-2xl mb-6">
+                <div class="flex justify-center items-center space-x-6 mb-4">
+                    <button id="view-weeks" class="view-btn font-semibold py-2 transition">Weeks</button>
+                    <button id="view-months" class="view-btn font-semibold py-2 transition">Months</button>
+                    <button id="view-years" class="view-btn font-semibold py-2 transition">Years</button>
+                </div>
+                <div id="calendar-container" class="flex justify-center p-2 overflow-x-auto"></div>
+            </div>
+        </div>
+
+        <div id="log-section" class="log-section">
+            <div class="bg-gray-800 h-full rounded-2xl p-6 flex flex-col">
+                <div class="flex justify-between items-center mb-4">
+                    <h2 class="text-2xl font-bold text-white special-elite">Time Log</h2>
+                    <button id="close-log-btn" class="text-gray-400 hover:text-white text-3xl">&times;</button>
+                </div>
+                <div id="log-content" class="flex-grow flex flex-col"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const CONFIG = {
+            LIFESPAN_START_DATE: new Date('2025-08-04T00:00:00'),
+            LIFESPAN_END_DATE: new Date('2083-01-01T17:00:00'),
+            TOTAL_PROJECTS: 11
+        };
+
+        const DOM = {
+            viewWeeksBtn: document.getElementById('view-weeks'),
+            viewMonthsBtn: document.getElementById('view-months'),
+            viewYearsBtn: document.getElementById('view-years'),
+            calendarContainer: document.getElementById('calendar-container'),
+            yearsLeftEl: document.getElementById('years-left'),
+            monthsLeftEl: document.getElementById('months-left'),
+            weeksLeftEl: document.getElementById('weeks-left'),
+            logSection: document.getElementById('log-section'),
+            logContent: document.getElementById('log-content'),
+            closeLogBtn: document.getElementById('close-log-btn'),
+        };
+        
+        let state = {
+            projects: [],
+            activeView: 'weeks',
+            selectedBlock: null,
+            synth: null
+        };
+
+        function initialize() {
+            setupEventListeners();
+            calculateProjects();
+            updateRemainingTime();
+            setInterval(updateRemainingTime, 1000);
+            switchView(state.activeView);
+            
+            document.body.addEventListener('click', () => {
+                if (Tone.context.state !== 'running') {
+                    Tone.start();
+                }
+                if (!state.synth) {
+                    state.synth = new Tone.Synth().toDestination();
+                }
+            }, { once: true });
+        }
+
+        function setupEventListeners() {
+            DOM.viewWeeksBtn.addEventListener('click', () => switchView('weeks'));
+            DOM.viewMonthsBtn.addEventListener('click', () => switchView('months'));
+            DOM.viewYearsBtn.addEventListener('click', () => switchView('years'));
+            DOM.closeLogBtn.addEventListener('click', deselectBlock);
+        }
+
+        function calculateProjects() {
+            let projectStartDate = new Date(CONFIG.LIFESPAN_START_DATE);
+            for (let i = 0; i < CONFIG.TOTAL_PROJECTS; i++) {
+                let projectEndDate = new Date(projectStartDate);
+                projectEndDate.setFullYear(projectEndDate.getFullYear() + 5);
+                state.projects.push({ id: i, name: `Project ${i + 1}`, start: new Date(projectStartDate), end: projectEndDate, colorClass: `project-color-${i}` });
+                projectStartDate.setFullYear(projectStartDate.getFullYear() + 5);
+            }
+        }
+
+        function getProjectForDate(date) {
+            if (date < CONFIG.LIFESPAN_START_DATE) {
+                return { id: 'pre', name: 'Before the journey', colorClass: 'void-box' };
+            }
+            for (const p of state.projects) {
+                if (date >= p.start && date < p.end) return p;
+            }
+            if (state.projects.length > 0 && date >= state.projects[state.projects.length - 1].end && date < CONFIG.LIFESPAN_END_DATE) {
+                return { id: 'remainder', name: 'Final Chapter', colorClass: 'project-color-remainder' };
+            }
+            return { id: 'void', name: 'The Void', colorClass: 'void-box' };
+        }
+
+        function switchView(view) {
+            state.activeView = view;
+            document.querySelectorAll('.view-btn').forEach(btn => btn.classList.remove('active'));
+            DOM[`view${view.charAt(0).toUpperCase() + view.slice(1)}Btn`].classList.add('active');
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            DOM.calendarContainer.innerHTML = '';
+            const wrapper = document.createElement('div');
+            wrapper.className = 'calendar-wrapper';
+            const grid = document.createElement('div');
+            grid.className = 'calendar-grid';
+            const yAxis = document.createElement('div');
+            yAxis.className = 'y-axis-labels';
+            const xAxis = document.createElement('div');
+            xAxis.className = 'x-axis-labels';
+            
+            const renderers = { years: renderYears, months: renderMonths, weeks: renderWeeks };
+            renderers[state.activeView](grid, xAxis, yAxis);
+            
+            wrapper.append(yAxis, xAxis, grid);
+            DOM.calendarContainer.appendChild(wrapper);
+        }
+
+        function renderWeeks(grid, xAxis, yAxis) {
+            const totalWeeks = Math.ceil((CONFIG.LIFESPAN_END_DATE - CONFIG.LIFESPAN_START_DATE) / (1000 * 60 * 60 * 24 * 7));
+            const weeksInRow = 52;
+            grid.style.gridTemplateColumns = `repeat(${weeksInRow}, auto)`;
+            
+            const today = new Date();
+            const msInWeek = 1000 * 60 * 60 * 24 * 7;
+            const currentWeekIndex = Math.floor((today - CONFIG.LIFESPAN_START_DATE) / msInWeek);
+
+            for(let i=0; i < totalWeeks + (weeksInRow * 2); i++) {
+                const weekStartDate = new Date(CONFIG.LIFESPAN_START_DATE.getTime() + i * msInWeek);
+                const project = getProjectForDate(weekStartDate);
+                const box = createBox('week', i, project);
+                if (i < totalWeeks) {
+                    if (weekStartDate < today) box.classList.add('past');
+                    if (i === currentWeekIndex) box.classList.add('current');
+                }
+                grid.appendChild(box);
+            }
+        }
+        
+        function renderMonths(grid, xAxis, yAxis) {
+            const start = CONFIG.LIFESPAN_START_DATE;
+            const end = CONFIG.LIFESPAN_END_DATE;
+            let totalMonths = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth()) + 1;
+            const monthsInRow = 24;
+            grid.style.gridTemplateColumns = `repeat(${monthsInRow}, auto)`;
+            
+            const today = new Date();
+            const currentMonthIndex = (today.getFullYear() - start.getFullYear()) * 12 + (today.getMonth() - start.getMonth());
+
+            for (let i = 0; i < totalMonths + (monthsInRow * 2); i++) {
+                const monthDate = new Date(start.getFullYear(), start.getMonth() + i, 15);
+                const project = getProjectForDate(monthDate);
+                const box = createBox('month', i, project);
+                if (i < totalMonths) {
+                    if (i < currentMonthIndex) box.classList.add('past');
+                    if (i === currentMonthIndex) box.classList.add('current');
+                }
+                grid.appendChild(box);
+            }
+        }
+
+        function renderYears(grid, xAxis, yAxis) {
+            const startYear = CONFIG.LIFESPAN_START_DATE.getFullYear();
+            const totalYears = Math.ceil((CONFIG.LIFESPAN_END_DATE - CONFIG.LIFESPAN_START_DATE) / (1000 * 60 * 60 * 24 * 365.25));
+            const yearsInRow = 10;
+            grid.style.gridTemplateColumns = `repeat(${yearsInRow}, auto)`;
+
+            const today = new Date();
+            const currentYear = today.getFullYear();
+
+            for (let i = 0; i < totalYears + yearsInRow; i++) {
+                const year = startYear + i;
+                const yearDate = new Date(year, 6, 1);
+                const project = getProjectForDate(yearDate);
+                const box = createBox('year', i, project);
+                if (i < totalYears) {
+                    if (year < currentYear) box.classList.add('past');
+                    if (year === currentYear) box.classList.add('current');
+                }
+                grid.appendChild(box);
+            }
+        }
+        
+        function createBox(type, index, project) {
+            const box = document.createElement('div');
+            box.className = `box ${type}-box ${project.colorClass}`;
+            box.dataset.type = type;
+            box.dataset.index = index;
+            box.addEventListener('click', () => handleBlockClick(type, index, project));
+            if (state.selectedBlock?.type === type && state.selectedBlock?.index === index) {
+                box.classList.add('selected');
+            }
+            return box;
+        }
+
+        function handleBlockClick(type, index, project) {
+            const isDeselecting = state.selectedBlock?.type === type && state.selectedBlock?.index === index;
+            
+            document.querySelectorAll('.box.selected').forEach(b => b.classList.remove('selected'));
+            
+            if (isDeselecting) {
+                deselectBlock();
+            } else {
+                state.selectedBlock = { type, index };
+                const boxEl = document.querySelector(`.box[data-type='${type}'][data-index='${index}']`);
+                if (boxEl) boxEl.classList.add('selected');
+                updateLogPanel(type, index, project);
+                DOM.logSection.classList.add('open');
+                if (state.synth) state.synth.triggerAttackRelease("C4", "8n");
+            }
+        }
+
+        function deselectBlock() {
+            if (!state.selectedBlock) return;
+            if (state.synth) state.synth.triggerAttackRelease("A3", "8n");
+            state.selectedBlock = null;
+            document.querySelectorAll('.box.selected').forEach(b => b.classList.remove('selected'));
+            DOM.logSection.classList.remove('open');
+        }
+
+        function updateLogPanel(type, index, project) {
+            const key = `notes_v7_${type}_${index}`;
+            const savedNote = localStorage.getItem(key) || '';
+
+            if (project.id === 'void' || project.id === 'pre') {
+                DOM.logContent.innerHTML = `<div class="text-center m-auto"><h3 class="text-xl font-bold text-gray-400">${project.name}</h3><p class="text-gray-500 mt-2">The rest is silence.</p></div>`;
+                return;
+            }
+
+            let title, dateStr;
+            switch(type) {
+                case 'week':
+                    const weekDate = new Date(CONFIG.LIFESPAN_START_DATE.getTime() + index * 7 * 24 * 60 * 60 * 1000);
+                    title = `Week ${index + 1}`;
+                    dateStr = weekDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+                    break;
+                case 'month':
+                    const monthDate = new Date(CONFIG.LIFESPAN_START_DATE.getFullYear(), CONFIG.LIFESPAN_START_DATE.getMonth() + index, 1);
+                    title = `Month ${index + 1}`;
+                    dateStr = monthDate.toLocaleDateString(undefined, { year: 'numeric', month: 'long' });
+                    break;
+                case 'year':
+                    const yearDate = new Date(CONFIG.LIFESPAN_START_DATE.getFullYear() + index, 0, 1);
+                    title = `Year ${index + 1}`;
+                    dateStr = yearDate.getFullYear();
+                    break;
+            }
+            
+            DOM.logContent.innerHTML = `
+                <h3 class="text-xl font-bold text-white">${title}</h3>
+                <p class="text-sm text-gray-400 mb-1">${dateStr}</p>
+                <p class="text-sm font-semibold ${project.colorClass} mb-4">Part of ${project.name}</p>
+                <label for="log-notes" class="text-sm font-bold mb-2 special-elite">Log / Notes</label>
+                <textarea id="log-notes" class="w-full flex-grow bg-gray-900 rounded-md p-2 text-sm text-gray-200 special-elite" placeholder="What happens now?">${savedNote}</textarea>
+            `;
+
+            const textarea = document.getElementById('log-notes');
+            textarea.addEventListener('input', () => localStorage.setItem(key, textarea.value));
+            textarea.focus();
+        }
+
+        function updateRemainingTime() {
+            const msLeft = CONFIG.LIFESPAN_END_DATE - new Date();
+            if (msLeft < 0) {
+                [DOM.yearsLeftEl, DOM.monthsLeftEl, DOM.weeksLeftEl].forEach(el => el.textContent = "0");
+                return;
+            }
+            const daysLeft = msLeft / (1000 * 60 * 60 * 24);
+            DOM.yearsLeftEl.textContent = (daysLeft / 365.25).toFixed(0).toLocaleString();
+            DOM.monthsLeftEl.textContent = (daysLeft / 30.44).toFixed(0).toLocaleString();
+            DOM.weeksLeftEl.textContent = (daysLeft / 7).toFixed(0).toLocaleString();
+        }
+
+        initialize();
+    </script>
+</body>
+</html>
